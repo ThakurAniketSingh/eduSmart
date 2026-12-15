@@ -5,11 +5,11 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import java.util.Map;
 
 /**
- * Every message sent over the room WebSocket (in either direction) uses this
- * simple envelope: a "type" telling everyone how to interpret "payload".
- *
- * Supported types (see docs/WEBSOCKET.md for full details):
- *   JOIN, LEAVE, PRESENCE, CHAT, CODE_UPDATE, WHITEBOARD_DRAW, WHITEBOARD_CLEAR
+ * Envelope for all messages sent over the room WebSocket.
+ * Supported types: PRESENCE, CHAT, CHAT_DELETE, CODE_UPDATE, FILE_SYNC,
+ * WHITEBOARD_DRAW, WHITEBOARD_CLEAR, WHITEBOARD_SNAPSHOT,
+ * CODE_RUN_START, CODE_RUN_INPUT, CODE_RUN_OUTPUT, CODE_RUN_END, CODE_RUN_STOP,
+ * PERMISSIONS_UPDATED, GLOBAL_PERMISSIONS_UPDATED, ROOM_DELETED.
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class WsMessage {

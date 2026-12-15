@@ -10,7 +10,6 @@ import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -18,6 +17,10 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
+/**
+ * Compiles and runs classroom code inside short-lived, network-disabled Docker containers
+ * with interactive stdin/stdout streaming over WebSocket.
+ */
 @Service
 public class CodeExecutionService {
 
@@ -31,13 +34,24 @@ public class CodeExecutionService {
 
     private LangConfig getLangConfig(String fileName) {
         String ext = getExtension(fileName);
+        String baseName = ext.isEmpty() ? fileName : fileName.substring(0, fileName.length() - ext.length() - 1);
+
         return switch (ext) {
-            case "java" -> new LangConfig("eclipse-temurin:21-jdk", "javac " + fileName + " 2> compile_errors.txt; if [ $? -ne 0 ]; then cat compile_errors.txt 1>&2; exit 66; fi; java " + fileName.replace(".java", ""));
-            case "py" -> new LangConfig("python:3.11-slim", "python -u " + fileName);
-            case "js" -> new LangConfig("node:20-slim", "node " + fileName);
-            case "c" -> new LangConfig("gcc:13", "gcc " + fileName + " -o out 2> compile_errors.txt; if [ $? -ne 0 ]; then cat compile_errors.txt 1>&2; exit 66; fi; ./out");
-            case "cpp" -> new LangConfig("gcc:13", "g++ " + fileName + " -o out 2> compile_errors.txt; if [ $? -ne 0 ]; then cat compile_errors.txt 1>&2; exit 66; fi; ./out");
-            case "php" -> new LangConfig("php:8.2-cli", "php " + fileName);
+            case "java" -> new LangConfig(
+                    "eclipse-temurin:21-jdk",
+                    "javac \"" + fileName + "\" 2> compile_errors.txt; if [ $? -ne 0 ]; then cat compile_errors.txt 1>&2; exit 66; fi; java \"" + baseName + "\""
+            );
+            case "py" -> new LangConfig("python:3.11-slim", "python -u \"" + fileName + "\"");
+            case "js" -> new LangConfig("node:20-slim", "node \"" + fileName + "\"");
+            case "c" -> new LangConfig(
+                    "gcc:13",
+                    "gcc \"" + fileName + "\" -o out 2> compile_errors.txt; if [ $? -ne 0 ]; then cat compile_errors.txt 1>&2; exit 66; fi; ./out"
+            );
+            case "cpp" -> new LangConfig(
+                    "gcc:13",
+                    "g++ \"" + fileName + "\" -o out 2> compile_errors.txt; if [ $? -ne 0 ]; then cat compile_errors.txt 1>&2; exit 66; fi; ./out"
+            );
+            case "php" -> new LangConfig("php:8.2-cli", "php \"" + fileName + "\"");
             default -> new LangConfig("eclipse-temurin:21-jdk", "echo 'Unsupported language'");
         };
     }
@@ -47,8 +61,24 @@ public class CodeExecutionService {
         return i > 0 ? fileName.substring(i + 1).toLowerCase() : "";
     }
 
-    public void startInteractiveRun(String sessionId, String fileName, String sourceCode, Consumer<String> onOutput, Consumer<Integer> onComplete) {
-        stopRun(sessionId); // Stop any existing run for this session
+    private boolean isSafeFileName(String fileName) {
+        return fileName != null
+                && !fileName.isBlank()
+                && !fileName.contains("/")
+                && !fileName.contains("\\")
+                && !fileName.contains("..")
+                && fileName.matches("[a-zA-Z0-9._-]+");
+    }
+
+    public void startInteractiveRun(String sessionId, String fileName, String sourceCode,
+                                    Consumer<String> onOutput, Consumer<Integer> onComplete) {
+        stopRun(sessionId);
+
+        if (!isSafeFileName(fileName)) {
+            onOutput.accept("Invalid file name: " + fileName + "\r\n");
+            onComplete.accept(-1);
+            return;
+        }
 
         Path workspace = null;
         try {
@@ -59,32 +89,22 @@ public class CodeExecutionService {
             Files.writeString(sourceFile, sourceCode, StandardCharsets.UTF_8);
 
             LangConfig langConfig = getLangConfig(fileName);
+            List<String> command = List.of(
+                    "docker", "run", "-i", "--rm",
+                    "--network=none",
+                    "--memory=128m",
+                    "--cpus=0.5",
+                    "--pids-limit=64",
+                    "-v", workspace.toAbsolutePath() + ":/workspace",
+                    "-w", "/workspace",
+                    langConfig.image(),
+                    "bash", "-c", langConfig.script()
+            );
 
-            List<String> command = new ArrayList<>();
-            command.add("docker");
-            command.add("run");
-            command.add("-i"); // Interactive mode!
-            command.add("--rm");
-            command.add("--network=none");
-            command.add("--memory=128m");
-            command.add("--cpus=0.5");
-            command.add("--pids-limit=64");
-            command.add("-v");
-            command.add(workspace.toAbsolutePath() + ":/workspace");
-            command.add("-w");
-            command.add("/workspace");
-            command.add(langConfig.image());
-            command.add("bash");
-            command.add("-c");
-            command.add(langConfig.script());
-
-            ProcessBuilder builder = new ProcessBuilder(command).redirectErrorStream(true);
-            Process process = builder.start();
-
+            Process process = new ProcessBuilder(command).redirectErrorStream(true).start();
             activeProcesses.put(sessionId, process);
             activeOutputStreams.put(sessionId, process.getOutputStream());
 
-            // Start output reading thread
             Path finalWorkspace = workspace;
             Thread readerThread = new Thread(() -> {
                 try (InputStream is = process.getInputStream()) {
@@ -97,8 +117,10 @@ public class CodeExecutionService {
                     log.warn("Error reading process output: {}", e.getMessage());
                 } finally {
                     try {
-                        boolean finished = process.waitFor(300, TimeUnit.SECONDS); // Max 5 mins session
-                        if (!finished) process.destroyForcibly();
+                        boolean finished = process.waitFor(300, TimeUnit.SECONDS);
+                        if (!finished) {
+                            process.destroyForcibly();
+                        }
                         onComplete.accept(process.exitValue());
                     } catch (InterruptedException e) {
                         Thread.currentThread().interrupt();
@@ -107,13 +129,15 @@ public class CodeExecutionService {
                     cleanup(sessionId, finalWorkspace);
                 }
             });
+            readerThread.setDaemon(true);
             readerThread.start();
-
         } catch (Exception ex) {
             log.error("Execution setup failed", ex);
             onOutput.accept("Error: " + ex.getMessage() + "\r\n");
             onComplete.accept(-1);
-            if (workspace != null) cleanupWorkspace(workspace);
+            if (workspace != null) {
+                cleanupWorkspace(workspace);
+            }
         }
     }
 
@@ -131,13 +155,20 @@ public class CodeExecutionService {
 
     public void stopRun(String sessionId) {
         Process p = activeProcesses.remove(sessionId);
-        if (p != null) p.destroyForcibly();
+        if (p != null) {
+            p.destroyForcibly();
+        }
         OutputStream os = activeOutputStreams.remove(sessionId);
         if (os != null) {
-            try { os.close(); } catch (IOException ignored) {}
+            try {
+                os.close();
+            } catch (IOException ignored) {
+            }
         }
         Path ws = activeWorkspaces.remove(sessionId);
-        if (ws != null) cleanupWorkspace(ws);
+        if (ws != null) {
+            cleanupWorkspace(ws);
+        }
     }
 
     private void cleanup(String sessionId, Path workspace) {
@@ -148,12 +179,17 @@ public class CodeExecutionService {
     }
 
     private void cleanupWorkspace(Path workspace) {
-        if (workspace == null) return;
+        if (workspace == null) {
+            return;
+        }
         try (var paths = Files.walk(workspace)) {
             paths.sorted((a, b) -> b.compareTo(a))
-                 .forEach(path -> {
-                     try { Files.deleteIfExists(path); } catch (IOException ignored) {}
-                 });
+                    .forEach(path -> {
+                        try {
+                            Files.deleteIfExists(path);
+                        } catch (IOException ignored) {
+                        }
+                    });
         } catch (IOException ex) {
             log.warn("Failed to clean up execution workspace {}: {}", workspace, ex.getMessage());
         }

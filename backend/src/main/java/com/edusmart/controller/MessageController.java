@@ -1,7 +1,7 @@
 package com.edusmart.controller;
 
 import com.edusmart.dto.ChatMessageResponse;
-import com.edusmart.entity.Room;
+import com.edusmart.model.Room;
 import com.edusmart.service.ChatService;
 import com.edusmart.service.RoomService;
 import org.springframework.http.ResponseEntity;
@@ -14,8 +14,7 @@ import java.util.List;
 
 /**
  * Read-only REST access to a room's chat history, used to hydrate the chat panel
- * when a user first opens (or reopens) a classroom. New messages arrive live over
- * the WebSocket (see RoomWebSocketHandler) and are persisted from there.
+ * when a user first opens a classroom.
  */
 @RestController
 @RequestMapping("/api/rooms")

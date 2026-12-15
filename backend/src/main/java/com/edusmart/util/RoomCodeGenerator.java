@@ -19,8 +19,8 @@ public final class RoomCodeGenerator {
 
     public static String generate() {
         StringBuilder sb = new StringBuilder(PREFIX.length() + RANDOM_LENGTH);
-        // Keep the "EDU" prefix purely for branding/readability in the demo;
-        // uniqueness comes from the random suffix + a DB uniqueness check by the caller.
+        // Keep the "EDU" prefix for branding/readability;
+        // uniqueness comes from the random suffix and an in-memory store check by the caller.
         sb.append(PREFIX);
         for (int i = 0; i < RANDOM_LENGTH; i++) {
             sb.append(randomChar());

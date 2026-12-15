@@ -2,190 +2,97 @@
 
 **A real-time collaborative programming classroom.**
 
-eduSmart lets an instructor open a temporary classroom and share a short room code.
-Students join with just a display name, then everyone can chat, edit Java files
-together, draw on a shared whiteboard, and run real Java code — all live, all in
-the browser.
-
-Built as an MCA Project-Based Learning (PBL) project.
-
----
-
-## Table of contents
-
-- [Features](#features)
-- [Tech stack](#tech-stack)
-- [Prerequisites](#prerequisites)
-- [Project structure](#project-structure)
-- [Environment variables](#environment-variables)
-- [Database setup](#database-setup)
-- [Backend setup (Windows / macOS / Linux)](#backend-setup)
-- [Frontend setup](#frontend-setup)
-- [Docker setup (Java code execution)](#docker-setup)
-- [Running everything together](#running-everything-together)
-- [Application URLs](#application-urls)
-- [Troubleshooting](#troubleshooting)
-- [Further documentation](#further-documentation)
-- [Known limitations](#known-limitations)
+eduSmart lets an instructor create a temporary classroom and share a 6-character room code (`EDUxxx`). Students join with just a display name and that code—no accounts or passwords required. Everyone in the room can code together, run programs in an interactive terminal, draw on a shared whiteboard, and chat in real time.
 
 ---
 
 ## Features
 
-- **Create / Join classroom** — instructor creates a room and gets a 6-character
-  room code (e.g. `EDU482`); students join with just a display name + that code.
-  No login, no passwords.
-- **Live presence** — see who is currently connected, in real time, over WebSocket.
-- **Real-time chat** — persisted to PostgreSQL, so it's still there if you reload.
-- **Multi-file Java workspace** — create, open, rename (via re-save), and delete
-  `.java` files per room. Every room starts with a `Main.java`.
-- **Collaborative code editing** — powered by Monaco Editor (the engine behind
-  VS Code); edits are broadcast over WebSocket to everyone viewing the same file.
-- **Java code execution** — click **Run** to compile and execute the active file
-  inside an isolated, network-disabled Docker container, with a 5-second timeout.
-- **Shared whiteboard** — HTML5 Canvas with pen, eraser, line, rectangle, circle,
-  text and clear tools, synced live over WebSocket.
-- **Code history** — every explicit **Save** creates a version snapshot you can
-  browse and restore later.
+- **Create & Join Classrooms** — Generate a 6-character room code (`EDUxxx`); participants join with a display name.
+- **Live Presence** — Real-time participant list over WebSocket.
+- **Collaborative Code Workspace** — Multi-file editor powered by Monaco Editor supporting `.java`, `.py`, `.js`, `.c`, `.cpp`, `.php`, and `.txt` files with real-time syncing, auto-save, and file download.
+- **Interactive Code Execution** — Run code directly in an interactive `xterm.js` terminal backed by isolated, network-disabled Docker containers (`--network=none`, memory/CPU/PID limits).
+- **Shared Whiteboard** — HTML5 Canvas with pen, eraser, fill bucket, line, rectangle, circle, triangle, custom colors, thickness options, PNG export, and snapshot sync for late joiners.
+- **Real-Time Chat** — Text messages, emoji picker, image attachments, voice notes, and message deletion.
+- **Admin Permissions & Controls** — Toggle per-user or global permissions (whiteboard drawing, creating/editing/deleting files) and delete rooms.
+- **Light & Dark Themes** — Built-in theme switcher across the entire interface.
+- **Zero Database Setup** — Uses clean in-memory storage (`ConcurrentHashMap`) with automatic cleanup 30 minutes after a room becomes empty.
 
-## Tech stack
+---
 
-| Layer      | Technology                                                |
-|------------|------------------------------------------------------------|
-| Frontend   | React + Vite, Tailwind CSS, Monaco Editor, HTML5 Canvas    |
-| Backend    | Java 21, Spring Boot, Spring Web, Spring WebSocket, Spring Data JPA / Hibernate |
-| Database   | PostgreSQL                                                 |
-| Execution  | Docker (isolated, network-disabled Java 21 container)      |
+## Tech Stack
 
-No microservices, no Kafka/Redis, no OAuth, no CRDT — this is deliberately the
-simplest working version of each required piece of technology.
+| Layer | Technology |
+| --- | --- |
+| Frontend | React 18, Vite, Tailwind CSS, Monaco Editor, xterm.js, Lucide React |
+| Backend | Java 21, Spring Boot 3.4.5 (Web, WebSocket, Validation) |
+| Storage | Thread-safe in-memory repositories (`ConcurrentHashMap`) |
+| Execution | Docker (isolated containers per language) |
+
+---
 
 ## Prerequisites
 
-Install these before you start:
+- **Java 21+** (JDK)
+- **Apache Maven 3.9+**
+- **Node.js 18+** and **npm**
+- **Docker Desktop** *(only required for the **Run** button; all other features work without Docker)*
 
-- **Java 21 (JDK)** — [Adoptium Temurin 21](https://adoptium.net/) or any JDK 21 build
-- **Apache Maven** (3.9+) — [maven.apache.org](https://maven.apache.org/download.cgi)
-  (or use an IDE like IntelliJ IDEA / Eclipse / VS Code + Java extensions, which
-  bundle their own Maven support and can run the project without installing
-  Maven separately)
-- **Node.js 18+** and npm — [nodejs.org](https://nodejs.org/)
-- **PostgreSQL 14+** — either installed locally, or via Docker (see below)
-- **Docker Desktop** — required for the "Run Java" feature. Everything else in
-  the app works without Docker; only code execution needs it.
+---
 
-## Project structure
+## Project Structure
 
-```
+```text
 eduSmart/
-├── backend/                  Spring Boot backend (Java 21)
+├── backend/
 │   ├── src/main/java/com/edusmart/
-│   │   ├── controller/       REST endpoints
-│   │   ├── service/          Business logic
-│   │   ├── repository/       Spring Data JPA repositories
-│   │   ├── entity/           JPA entities (Room, RoomFile, ChatMessage, ...)
-│   │   ├── dto/               Request/response objects
-│   │   ├── config/           CORS + WebSocket configuration
-│   │   ├── websocket/        Room WebSocket handler + message envelope
-│   │   ├── exception/        Custom exceptions + @RestControllerAdvice
-│   │   └── util/             Room code generator
-│   ├── src/test/java/...     Unit + integration tests (H2 in-memory DB)
-│   ├── docker/java-runner/   Optional hardened Docker image for code execution
+│   │   ├── config/        # CORS and WebSocket configuration
+│   │   ├── controller/    # REST endpoints (rooms, files, messages, media uploads)
+│   │   ├── dto/           # Request and response DTOs
+│   │   ├── exception/     # Custom exceptions and global error handler
+│   │   ├── model/         # Room, RoomFile, RoomMember, ChatMessage
+│   │   ├── repository/    # In-memory thread-safe stores
+│   │   ├── service/       # Room, file, chat, presence, and Docker execution logic
+│   │   ├── util/          # Room code generator
+│   │   └── websocket/     # Room WebSocket handler and message envelope
+│   ├── src/main/resources/application.yml
+│   ├── src/test/java/     # Spring Boot & unit tests
 │   └── pom.xml
-├── frontend/                 React + Vite frontend
-│   └── src/
-│       ├── pages/            LandingPage, CreateClassroomPage, JoinClassroomPage, ClassroomPage
-│       ├── components/       Navbar, FileExplorer, CodeEditor, ChatPanel, Whiteboard, ...
-│       ├── services/         REST API client (axios)
-│       ├── websocket/        WebSocket client wrapper
-│       ├── hooks/            Toast notifications
-│       └── utils/            Constants
-├── docs/                     Architecture, database, API, WebSocket, viva & demo docs
-├── docker-compose.yml        Local PostgreSQL only
-└── .env.example
+├── frontend/
+│   ├── src/
+│   │   ├── components/    # CodeEditor, FileExplorer, Whiteboard, ChatPanel, Terminal, etc.
+│   │   ├── hooks/         # Theme & toast notification hooks
+│   │   ├── pages/         # Landing, Create Classroom, Join Classroom, Classroom
+│   │   ├── services/      # Axios REST API client
+│   │   ├── utils/         # Audio notification helper & constants
+│   │   └── websocket/     # Native WebSocket wrapper
+│   ├── .env.example
+│   └── package.json
+├── .env.example
+└── README.md
 ```
 
-## Environment variables
+---
 
-Two separate env files:
+## Quick Start
 
-- **`.env.example`** (repo root) — backend variables (`DB_URL`, `DB_USERNAME`,
-  `DB_PASSWORD`, `CORS_ALLOWED_ORIGIN`, Docker execution settings). Spring Boot
-  reads these as OS environment variables, not from a `.env` file directly —
-  export them in your shell/IDE run configuration, or just rely on the
-  localhost defaults baked into `application.yml` for local development.
-- **`frontend/.env.example`** — copy to `frontend/.env` and adjust if your
-  backend runs somewhere other than `localhost:8080`.
-
-```bash
-# Windows (PowerShell)
-copy frontend\.env.example frontend\.env
-
-# macOS/Linux
-cp frontend/.env.example frontend/.env
-```
-
-## Database setup
-
-**Option A — Docker (recommended, one command):**
-
-```bash
-docker compose up -d
-```
-
-This starts PostgreSQL on `localhost:5432` with database `edusmart`,
-user `postgres`, password `postgres` — matching the backend's defaults exactly,
-so no further configuration is needed.
-
-**Option B — local PostgreSQL install:**
-
-```sql
-CREATE DATABASE edusmart;
-```
-
-Then set `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` to match your instance (see
-`.env.example`).
-
-Tables are created automatically on first backend startup
-(`spring.jpa.hibernate.ddl-auto=update`) — there is no separate migration step.
-
-## Backend setup
-
-From the `backend/` folder:
+### 1. Start the Backend
 
 ```bash
 cd backend
-
-# Windows
-mvn spring-boot:run
-
-# macOS/Linux
 mvn spring-boot:run
 ```
 
-This project does not ship a Maven Wrapper binary (`mvnw`/`mvnw.cmd`) because it
-was assembled in a sandboxed environment without access to Maven Central to
-fetch the wrapper jar. If you'd like one, generate it locally once Maven is
-installed:
+The backend runs on **http://localhost:8080**.
+
+To run backend tests:
 
 ```bash
-mvn -N wrapper:wrapper
+cd backend
+mvn test
 ```
 
-...after which `mvnw` / `mvnw.cmd spring-boot:run` will also work.
-
-The backend starts on **http://localhost:8080**.
-
-To build a runnable jar instead:
-
-```bash
-mvn clean package
-java -jar target/edusmart-backend.jar
-```
-
-## Frontend setup
-
-From the `frontend/` folder:
+### 2. Start the Frontend
 
 ```bash
 cd frontend
@@ -193,79 +100,37 @@ npm install
 npm run dev
 ```
 
-The frontend starts on **http://localhost:5173**.
+The frontend runs on **http://localhost:5173**.
 
-## Docker setup
+---
 
-The **Run** button compiles and executes Java inside a short-lived, isolated
-container (`--network=none`, memory/CPU/PID limits, auto-removed afterwards).
+## Environment Variables
 
-1. Install and start **Docker Desktop**.
-2. Pull the execution image once:
-   ```bash
-   docker pull openjdk:21-jdk-slim
-   ```
-3. That's it — the backend calls `docker run ...` directly; no compose service
-   is needed for this part.
+- **Backend (`.env.example`)**:
+  - `CORS_ALLOWED_ORIGIN` — Allowed frontend origin (default: `http://localhost:5173`).
+- **Frontend (`frontend/.env.example`)**:
+  - Copy `frontend/.env.example` to `frontend/.env` if your backend is hosted on a custom URL:
+    - `VITE_API_BASE_URL=http://localhost:8080/api`
+    - `VITE_WS_URL=ws://localhost:8080/ws`
 
-If Docker isn't running, **Run** still works end-to-end in the UI — the backend
-detects this and returns a clean `DOCKER_UNAVAILABLE` result with the message
-*"Docker is not running. Please start Docker Desktop and try again."* instead
-of crashing.
+---
 
-An optional hardened image (runs as a non-root user) is provided at
-`backend/docker/java-runner/Dockerfile` — see the comments in that file for how
-to build and use it instead of the public image.
+## Docker Setup (For Code Execution)
 
-## Running everything together
+When a user clicks **Run**, the backend executes the active file inside an isolated container (`--network=none`, `--memory=128m`, `--cpus=0.5`, `--pids-limit=64`). Make sure **Docker Desktop** is running and pull the images for the languages you want to use:
 
-1. `docker compose up -d` (PostgreSQL)
-2. `docker pull openjdk:21-jdk-slim` (once, for code execution)
-3. Terminal 1: `cd backend && mvn spring-boot:run`
-4. Terminal 2: `cd frontend && npm install && npm run dev`
-5. Open **http://localhost:5173**
+```bash
+docker pull eclipse-temurin:21-jdk   # Java (.java)
+docker pull python:3.11-slim         # Python (.py)
+docker pull node:20-slim             # JavaScript (.js)
+docker pull gcc:13                   # C / C++ (.c, .cpp)
+docker pull php:8.2-cli              # PHP (.php)
+```
 
-## Application URLs
+---
 
-| Service            | URL                             |
-|---------------------|----------------------------------|
-| Frontend            | http://localhost:5173           |
-| Backend REST API    | http://localhost:8080/api       |
-| Backend WebSocket   | ws://localhost:8080/ws/room/{roomCode} |
-| PostgreSQL          | localhost:5432 (db: `edusmart`) |
+## Known Limitations
 
-## Troubleshooting
-
-| Symptom | Likely cause / fix |
-|---|---|
-| Backend fails to start with a connection refused error | PostgreSQL isn't running — run `docker compose up -d` or start your local instance. |
-| Frontend shows network errors calling the API | Backend isn't running on port 8080, or `VITE_API_BASE_URL` in `frontend/.env` doesn't match. |
-| CORS error in the browser console | `CORS_ALLOWED_ORIGIN` on the backend doesn't match the frontend's actual origin (default `http://localhost:5173`). |
-| WebSocket won't connect / chat & presence don't update | Check `VITE_WS_URL` in `frontend/.env`, and that the backend is reachable. |
-| Run button returns "Docker is not running" | Start Docker Desktop, then try again. |
-| First run of Run is slow | Docker is pulling `openjdk:21-jdk-slim` the first time; subsequent runs are fast. |
-| Port 5432 / 8080 / 5173 already in use | Stop the other process, or change the port in `docker-compose.yml` / `application.yml` / `vite.config.js` respectively. |
-
-## Further documentation
-
-- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — how the pieces fit together, with a diagram
-- [`docs/DATABASE.md`](docs/DATABASE.md) — entity relationship overview
-- [`docs/API.md`](docs/API.md) — REST endpoint reference
-- [`docs/WEBSOCKET.md`](docs/WEBSOCKET.md) — WebSocket event reference
-- [`docs/VIVA.md`](docs/VIVA.md) — MCA viva Q&A
-- [`docs/DEMO.md`](docs/DEMO.md) — step-by-step demo script
-
-## Known limitations
-
-This is an academic demo project, built simply on purpose:
-
-- No authentication — anyone with a room code can join as a "student"; the
-  first person to create the room is trusted as the "instructor" purely by
-  convention, with no enforced permissions.
-- Collaborative editing broadcasts the whole file on change (debounced), not a
-  true CRDT/OT algorithm — two people typing in the exact same spot at the
-  exact same moment can occasionally overwrite each other. This is intentional
-  (see the project brief) to keep the implementation explainable in a viva.
-- Only Java is supported for code execution.
-- Live presence is in-memory, so it resets if the backend restarts (chat,
-  files, and history are unaffected, since those are persisted in PostgreSQL).
+- **In-memory persistence**: Classroom data, files, and chat history are stored in memory and reset when the backend restarts. Rooms that remain empty for 30 minutes are automatically cleaned up.
+- **No authentication**: Rooms use a shared 6-character code and display name; the room creator acts as the admin for that session.
+- **Simple code sync**: File edits are debounced and broadcast over WebSocket rather than using CRDT/OT conflict resolution.

@@ -11,18 +11,13 @@ export default function ParticipantsPanel({ participants, currentUser, isAdmin, 
   const [isUpdating, setIsUpdating] = useState(false)
   const toast = useToast()
 
-  // Ensure unique list of participants by displayName
-  const uniqueParticipants = (() => {
-    const list = []
-    const seen = new Set()
-    for (const p of (participants || [])) {
-      if (p?.displayName && !seen.has(p.displayName)) {
-        seen.add(p.displayName)
-        list.push(p)
-      }
-    }
-    return list
-  })()
+  const uniqueParticipants = Array.from(
+    new Map(
+      (participants || [])
+        .filter((p) => p?.displayName)
+        .map((p) => [p.displayName, p]),
+    ).values(),
+  )
   
   // Helper to get initials (1 letter only)
   const getInitials = (name) => {

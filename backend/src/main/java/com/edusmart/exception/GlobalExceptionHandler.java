@@ -2,7 +2,6 @@ package com.edusmart.exception;
 
 import com.edusmart.dto.ApiErrorResponse;
 import jakarta.validation.ConstraintViolationException;
-import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -13,8 +12,7 @@ import java.time.LocalDateTime;
 import java.util.stream.Collectors;
 
 /**
- * Converts exceptions thrown anywhere in the REST layer into clean, consistent
- * JSON error responses instead of raw stack traces.
+ * Converts exceptions thrown in the REST layer into consistent JSON error responses.
  */
 @RestControllerAdvice
 public class GlobalExceptionHandler {
@@ -22,11 +20,6 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(RoomNotFoundException.class)
     public ResponseEntity<ApiErrorResponse> handleRoomNotFound(RoomNotFoundException ex) {
         return build(HttpStatus.NOT_FOUND, ex.getMessage());
-    }
-
-    @ExceptionHandler(RoomInactiveException.class)
-    public ResponseEntity<ApiErrorResponse> handleRoomInactive(RoomInactiveException ex) {
-        return build(HttpStatus.CONFLICT, ex.getMessage());
     }
 
     @ExceptionHandler(FileNotFoundInRoomException.class)
@@ -39,9 +32,9 @@ public class GlobalExceptionHandler {
         return build(HttpStatus.CONFLICT, ex.getMessage());
     }
 
-    @ExceptionHandler(CodeExecutionException.class)
-    public ResponseEntity<ApiErrorResponse> handleCodeExecution(CodeExecutionException ex) {
-        return build(HttpStatus.SERVICE_UNAVAILABLE, ex.getMessage());
+    @ExceptionHandler(IllegalArgumentException.class)
+    public ResponseEntity<ApiErrorResponse> handleIllegalArgument(IllegalArgumentException ex) {
+        return build(HttpStatus.BAD_REQUEST, ex.getMessage());
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
@@ -55,11 +48,6 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(ConstraintViolationException.class)
     public ResponseEntity<ApiErrorResponse> handleConstraintViolation(ConstraintViolationException ex) {
         return build(HttpStatus.BAD_REQUEST, ex.getMessage());
-    }
-
-    @ExceptionHandler(DataAccessException.class)
-    public ResponseEntity<ApiErrorResponse> handleDatabase(DataAccessException ex) {
-        return build(HttpStatus.INTERNAL_SERVER_ERROR, "A database error occurred. Please try again.");
     }
 
     @ExceptionHandler(Exception.class)

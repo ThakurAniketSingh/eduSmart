@@ -2,9 +2,10 @@ package com.edusmart.controller;
 
 import com.edusmart.dto.FileRequest;
 import com.edusmart.dto.FileResponse;
-import com.edusmart.entity.Room;
+import com.edusmart.model.Room;
 import com.edusmart.service.FileService;
 import com.edusmart.service.RoomService;
+import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -29,7 +30,7 @@ public class RoomFileController {
     }
 
     @PostMapping("/rooms/{roomCode}/files")
-    public ResponseEntity<FileResponse> createFile(@PathVariable String roomCode, @RequestBody FileRequest request) {
+    public ResponseEntity<FileResponse> createFile(@PathVariable String roomCode, @Valid @RequestBody FileRequest request) {
         Room room = roomService.findEntityByCode(roomCode);
         return ResponseEntity.ok(fileService.createFile(room, request));
     }

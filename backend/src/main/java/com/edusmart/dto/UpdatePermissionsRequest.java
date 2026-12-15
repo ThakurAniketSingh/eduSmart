@@ -1,18 +1,14 @@
 package com.edusmart.dto;
 
-import jakarta.validation.constraints.NotNull;
-
 public class UpdatePermissionsRequest {
-    
+
     private Boolean canDraw;
-    
     private Boolean canCreateFile;
-    
     private Boolean canEditFile;
-    
     private Boolean canDeleteFile;
 
-    public UpdatePermissionsRequest() {}
+    public UpdatePermissionsRequest() {
+    }
 
     public UpdatePermissionsRequest(Boolean canDraw, Boolean canCreateFile, Boolean canEditFile, Boolean canDeleteFile) {
         this.canDraw = canDraw;

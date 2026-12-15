@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Send, Mic, Square, Paperclip, CheckCheck, Trash2, Copy, X, Maximize2, Smile } from 'lucide-react'
 import EmojiPicker from 'emoji-picker-react'
 import { useTheme } from '../hooks/useTheme'
+import { useToast } from '../hooks/useToast'
 import CustomAudioPlayer from './CustomAudioPlayer'
 import { mediaApi } from '../services/api'
 import { API_BASE_URL } from '../utils/constants'
@@ -20,6 +21,7 @@ export default function ChatPanel({ messages, onSend, onDeleteMessage, currentUs
   const scrollRef = useRef(null)
   const emojiPickerRef = useRef(null)
   const { theme } = useTheme()
+  const toast = useToast()
   
   // Context Menu State
   const [contextMenu, setContextMenu] = useState(null)
@@ -125,7 +127,7 @@ export default function ChatPanel({ messages, onSend, onDeleteMessage, currentUs
     if (file.type.startsWith('image/')) {
       setSelectedMedia({ file, url: URL.createObjectURL(file), type: 'image', caption: '' })
     } else {
-      alert('Only images are supported.')
+      toast.error('Only images are supported.')
     }
     e.target.value = ''
   }
@@ -143,7 +145,7 @@ export default function ChatPanel({ messages, onSend, onDeleteMessage, currentUs
       }))
     } catch (err) {
       console.error(err)
-      alert('Failed to upload media. Please try again.')
+      toast.error('Failed to upload media. Please try again.')
     } finally {
       setIsCompressing(false)
       setSelectedMedia(null)
@@ -254,17 +256,6 @@ export default function ChatPanel({ messages, onSend, onDeleteMessage, currentUs
                             <div className="absolute inset-0 bg-black/30 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center rounded">
                               <Maximize2 className="text-white w-6 h-6" />
                             </div>
-                          </div>
-                          {msgObj.caption && <p className="text-[14px] whitespace-pre-wrap break-words">{msgObj.caption}</p>}
-                        </div>
-                      ) : msgObj.type === 'video' ? (
-                        <div className="flex flex-col gap-1">
-                          <div 
-                            className="relative cursor-pointer group mt-1 mb-1"
-                            onClick={() => setFullscreenMedia({ type: 'video', src: getMediaUrl(msgObj.url || msgObj.data) })}
-                          >
-                            {/* Preload metadata enables seeking and poster frame rendering */}
-                            <video src={getMediaUrl(msgObj.url || msgObj.data)} preload="metadata" controls className="max-w-full rounded" style={{ maxHeight: '250px', objectFit: 'cover' }} />
                           </div>
                           {msgObj.caption && <p className="text-[14px] whitespace-pre-wrap break-words">{msgObj.caption}</p>}
                         </div>
@@ -387,22 +378,12 @@ export default function ChatPanel({ messages, onSend, onDeleteMessage, currentUs
             <X className="w-6 h-6" />
           </button>
           <div className="w-full h-full p-8 flex items-center justify-center" onClick={() => setFullscreenMedia(null)}>
-            {fullscreenMedia.type === 'image' ? (
-              <img 
-                src={fullscreenMedia.src} 
-                alt="Fullscreen Media" 
-                className="max-w-full max-h-full object-contain drop-shadow-2xl rounded-sm"
-                onClick={(e) => e.stopPropagation()}
-              />
-            ) : (
-              <video 
-                src={fullscreenMedia.src} 
-                controls 
-                autoPlay 
-                className="max-w-full max-h-full object-contain drop-shadow-2xl rounded-sm"
-                onClick={(e) => e.stopPropagation()}
-              />
-            )}
+            <img
+              src={fullscreenMedia.src}
+              alt="Fullscreen Media"
+              className="max-w-full max-h-full object-contain drop-shadow-2xl rounded-sm"
+              onClick={(e) => e.stopPropagation()}
+            />
           </div>
         </div>
       )}

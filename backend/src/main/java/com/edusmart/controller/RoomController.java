@@ -4,21 +4,20 @@ import com.edusmart.dto.CreateRoomRequest;
 import com.edusmart.dto.JoinRoomRequest;
 import com.edusmart.dto.ParticipantResponse;
 import com.edusmart.dto.RoomResponse;
+import com.edusmart.dto.UpdatePermissionsRequest;
 import com.edusmart.service.RoomService;
+import com.edusmart.websocket.RoomWebSocketHandler;
+import com.edusmart.websocket.WsMessage;
 import jakarta.validation.Valid;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.HashMap;
-
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-
-import com.edusmart.dto.UpdatePermissionsRequest;
-import com.edusmart.websocket.RoomWebSocketHandler;
 
 @RestController
 @RequestMapping("/api/rooms")
@@ -36,14 +35,12 @@ public class RoomController {
 
     @PostMapping
     public ResponseEntity<RoomResponse> createRoom(@Valid @RequestBody CreateRoomRequest request) {
-        RoomResponse response = roomService.createRoom(request);
-        return ResponseEntity.status(HttpStatus.CREATED).body(response);
+        return ResponseEntity.status(HttpStatus.CREATED).body(roomService.createRoom(request));
     }
 
     @PostMapping("/join")
     public ResponseEntity<RoomResponse> joinRoom(@Valid @RequestBody JoinRoomRequest request) {
-        RoomResponse response = roomService.joinRoom(request);
-        return ResponseEntity.ok(response);
+        return ResponseEntity.ok(roomService.joinRoom(request));
     }
 
     @GetMapping("/{roomCode}")
@@ -54,12 +51,6 @@ public class RoomController {
     @GetMapping("/{roomCode}/participants")
     public ResponseEntity<List<ParticipantResponse>> getParticipants(@PathVariable String roomCode) {
         return ResponseEntity.ok(roomService.getParticipants(roomCode));
-    }
-
-    @PostMapping("/{roomCode}/close")
-    public ResponseEntity<Void> closeRoom(@PathVariable String roomCode) {
-        roomService.closeRoom(roomCode);
-        return ResponseEntity.noContent().build();
     }
 
     @DeleteMapping("/{roomCode}")
@@ -74,27 +65,12 @@ public class RoomController {
             @PathVariable String roomCode,
             @PathVariable String displayName,
             @RequestBody UpdatePermissionsRequest request) {
-        
         roomService.updatePermissions(roomCode, displayName, request);
-        
-        try {
-            Map<String, Object> payload = new HashMap<>();
-            payload.put("displayName", displayName);
-            if (request.isCanDraw() != null) payload.put("canDraw", request.isCanDraw());
-            if (request.isCanCreateFile() != null) payload.put("canCreateFile", request.isCanCreateFile());
-            if (request.isCanEditFile() != null) payload.put("canEditFile", request.isCanEditFile());
-            if (request.isCanDeleteFile() != null) payload.put("canDeleteFile", request.isCanDeleteFile());
-            
-            com.edusmart.websocket.WsMessage message = com.edusmart.websocket.WsMessage.builder()
-                    .type("PERMISSIONS_UPDATED")
-                    .sender("SYSTEM")
-                    .payload(payload)
-                    .build();
-            roomWebSocketHandler.broadcastToRoom(roomCode, message);
-        } catch (Exception e) {
-            log.error("Failed to broadcast PERMISSIONS_UPDATED event", e);
-        }
-        
+
+        Map<String, Object> payload = buildPermissionPayload(request);
+        payload.put("displayName", displayName);
+        broadcastPermissionEvent(roomCode, "PERMISSIONS_UPDATED", payload);
+
         return ResponseEntity.ok().build();
     }
 
@@ -102,26 +78,32 @@ public class RoomController {
     public ResponseEntity<Void> updateGlobalPermissions(
             @PathVariable String roomCode,
             @RequestBody UpdatePermissionsRequest request) {
-        
         roomService.updateGlobalPermissions(roomCode, request);
-        
+
+        broadcastPermissionEvent(roomCode, "GLOBAL_PERMISSIONS_UPDATED", buildPermissionPayload(request));
+
+        return ResponseEntity.ok().build();
+    }
+
+    private Map<String, Object> buildPermissionPayload(UpdatePermissionsRequest request) {
+        Map<String, Object> payload = new HashMap<>();
+        if (request.isCanDraw() != null) payload.put("canDraw", request.isCanDraw());
+        if (request.isCanCreateFile() != null) payload.put("canCreateFile", request.isCanCreateFile());
+        if (request.isCanEditFile() != null) payload.put("canEditFile", request.isCanEditFile());
+        if (request.isCanDeleteFile() != null) payload.put("canDeleteFile", request.isCanDeleteFile());
+        return payload;
+    }
+
+    private void broadcastPermissionEvent(String roomCode, String eventType, Map<String, Object> payload) {
         try {
-            Map<String, Object> payload = new HashMap<>();
-            if (request.isCanDraw() != null) payload.put("canDraw", request.isCanDraw());
-            if (request.isCanCreateFile() != null) payload.put("canCreateFile", request.isCanCreateFile());
-            if (request.isCanEditFile() != null) payload.put("canEditFile", request.isCanEditFile());
-            if (request.isCanDeleteFile() != null) payload.put("canDeleteFile", request.isCanDeleteFile());
-            
-            com.edusmart.websocket.WsMessage message = com.edusmart.websocket.WsMessage.builder()
-                    .type("GLOBAL_PERMISSIONS_UPDATED")
+            WsMessage message = WsMessage.builder()
+                    .type(eventType)
                     .sender("SYSTEM")
                     .payload(payload)
                     .build();
             roomWebSocketHandler.broadcastToRoom(roomCode, message);
         } catch (Exception e) {
-            log.error("Failed to broadcast GLOBAL_PERMISSIONS_UPDATED event", e);
+            log.error("Failed to broadcast {} event", eventType, e);
         }
-        
-        return ResponseEntity.ok().build();
     }
 }

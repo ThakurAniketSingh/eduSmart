@@ -1,39 +1,18 @@
-package com.edusmart.entity;
-
-import jakarta.persistence.*;
+package com.edusmart.model;
 
 import java.time.LocalDateTime;
 
 /**
- * A single chat message sent inside a room. Persisted so the chat history
- * is visible to anyone who (re)joins the room.
+ * A single chat message sent inside a room, stored in memory.
  */
-@Entity
-@Table(name = "chat_messages")
 public class ChatMessage {
 
-    @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
-
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "room_id", nullable = false)
     private Room room;
-
-    @Column(nullable = false)
     private String sender;
-
-    @Lob
-    @Column(nullable = false, columnDefinition = "TEXT")
     private String message;
-
-    @Column(nullable = false)
     private LocalDateTime timestamp;
-
-    @Column(nullable = false)
     private boolean isDeleted = false;
-
-    @Column
     private String deletedByRole;
 
     public ChatMessage() {
@@ -49,8 +28,6 @@ public class ChatMessage {
         this.deletedByRole = deletedByRole;
     }
 
-    // --- Getters ---
-
     public Long getId() { return id; }
     public Room getRoom() { return room; }
     public String getSender() { return sender; }
@@ -59,8 +36,6 @@ public class ChatMessage {
     public boolean isDeleted() { return isDeleted; }
     public String getDeletedByRole() { return deletedByRole; }
 
-    // --- Setters ---
-
     public void setId(Long id) { this.id = id; }
     public void setRoom(Room room) { this.room = room; }
     public void setSender(String sender) { this.sender = sender; }
@@ -68,8 +43,6 @@ public class ChatMessage {
     public void setTimestamp(LocalDateTime timestamp) { this.timestamp = timestamp; }
     public void setDeleted(boolean deleted) { isDeleted = deleted; }
     public void setDeletedByRole(String deletedByRole) { this.deletedByRole = deletedByRole; }
-
-    // --- Builder ---
 
     public static ChatMessageBuilder builder() { return new ChatMessageBuilder(); }
 
@@ -93,10 +66,5 @@ public class ChatMessage {
         public ChatMessage build() {
             return new ChatMessage(id, room, sender, message, timestamp, isDeleted, deletedByRole);
         }
-    }
-
-    @PrePersist
-    protected void onCreate() {
-        this.timestamp = LocalDateTime.now();
     }
 }

@@ -1,17 +1,15 @@
 package com.edusmart.service;
 
 import com.edusmart.dto.ChatMessageResponse;
-import com.edusmart.entity.ChatMessage;
-import com.edusmart.entity.Room;
+import com.edusmart.model.ChatMessage;
+import com.edusmart.model.Room;
 import com.edusmart.repository.ChatMessageRepository;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 
 /**
- * Persists chat messages so a user who joins late (or reconnects) can still
- * see what was discussed before they arrived.
+ * Manages room chat messages in memory so late joiners and reconnects get chat history.
  */
 @Service
 public class ChatService {
@@ -22,7 +20,6 @@ public class ChatService {
         this.chatMessageRepository = chatMessageRepository;
     }
 
-    @Transactional
     public ChatMessage saveMessage(Room room, String sender, String message) {
         ChatMessage chatMessage = ChatMessage.builder()
                 .room(room)
@@ -32,7 +29,6 @@ public class ChatService {
         return chatMessageRepository.save(chatMessage);
     }
 
-    @Transactional(readOnly = true)
     public List<ChatMessageResponse> getHistory(Room room) {
         return chatMessageRepository.findByRoomOrderByTimestampAsc(room).stream()
                 .map(m -> ChatMessageResponse.builder()
@@ -46,12 +42,10 @@ public class ChatService {
                 .toList();
     }
 
-    @Transactional(readOnly = true)
     public ChatMessage findById(Long id) {
         return chatMessageRepository.findById(id).orElse(null);
     }
 
-    @Transactional
     public void deleteMessage(Long id, String role) {
         chatMessageRepository.findById(id).ifPresent(msg -> {
             msg.setDeleted(true);

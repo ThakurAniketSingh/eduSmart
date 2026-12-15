@@ -35,6 +35,12 @@ function getTemplate(fileName) {
   return templateFn ? templateFn(fileName) : '';
 }
 
+function dedupeParticipants(list) {
+  return Array.from(
+    new Map((list || []).filter((p) => p?.displayName).map((p) => [p.displayName, p])).values(),
+  )
+}
+
 export default function ClassroomPage() {
   const { roomCode } = useParams()
   const navigate = useNavigate()
@@ -152,70 +158,33 @@ export default function ClassroomPage() {
     const unsubStatus = socket.onStatusChange(setConnectionStatus)
 
     const unsubPresence = socket.on(WS_EVENTS.PRESENCE, (msg) => {
-      const rawList = msg.payload?.participants || []
-      // Deduplicate by displayName to guarantee no duplicate participant items
-      const unique = []
-      const seen = new Set()
-      for (const p of rawList) {
-        if (!seen.has(p.displayName)) {
-          seen.add(p.displayName)
-          unique.push(p)
-        }
-      }
-      setParticipants(unique)
+      setParticipants(dedupeParticipants(msg.payload?.participants))
     })
 
-    const unsubPermissions = socket.on('PERMISSIONS_UPDATED', (msg) => {
-      if (!msg.payload) return;
-      const updates = msg.payload;
-      const { displayName } = updates;
-      
-      setParticipants((prev) => {
-        const updated = prev.map((p) => 
-          p.displayName === displayName 
-            ? { ...p, ...updates } 
-            : p
-        )
-        // Ensure no duplicates
-        const unique = []
-        const seen = new Set()
-        for (const p of updated) {
-          if (!seen.has(p.displayName)) {
-            seen.add(p.displayName)
-            unique.push(p)
-          }
-        }
-        return unique
-      });
-      
+    const unsubPermissions = socket.on(WS_EVENTS.PERMISSIONS_UPDATED, (msg) => {
+      if (!msg.payload) return
+      const updates = msg.payload
+      const { displayName } = updates
+
+      setParticipants((prev) =>
+        dedupeParticipants(prev.map((p) => (p.displayName === displayName ? { ...p, ...updates } : p))),
+      )
+
       if (displayName === session.displayName) {
-        toastRef.current.info('Your room permissions have been updated by the admin.');
+        toastRef.current.info('Your room permissions have been updated by the admin.')
       }
     })
 
-    const unsubGlobalPermissions = socket.on('GLOBAL_PERMISSIONS_UPDATED', (msg) => {
-      if (!msg.payload) return;
-      const updates = msg.payload;
-      
-      setParticipants((prev) => {
-        const updated = prev.map((p) => 
-          p.role !== 'ADMIN' 
-            ? { ...p, ...updates } 
-            : p
-        )
-        const unique = []
-        const seen = new Set()
-        for (const p of updated) {
-          if (!seen.has(p.displayName)) {
-            seen.add(p.displayName)
-            unique.push(p)
-          }
-        }
-        return unique
-      });
-      
+    const unsubGlobalPermissions = socket.on(WS_EVENTS.GLOBAL_PERMISSIONS_UPDATED, (msg) => {
+      if (!msg.payload) return
+      const updates = msg.payload
+
+      setParticipants((prev) =>
+        dedupeParticipants(prev.map((p) => (p.role !== 'ADMIN' ? { ...p, ...updates } : p))),
+      )
+
       if (session.role !== 'ADMIN') {
-        toastRef.current.info('Global room permissions have been updated.');
+        toastRef.current.info('Global room permissions have been updated.')
       }
     })
 
@@ -233,7 +202,7 @@ export default function ClassroomPage() {
       }
     })
 
-    const unsubChatDelete = socket.on('CHAT_DELETE', (msg) => {
+    const unsubChatDelete = socket.on(WS_EVENTS.CHAT_DELETE, (msg) => {
       setMessages((prev) => prev.map((m) => 
         String(m.id) === String(msg.payload?.id) 
           ? { ...m, isDeleted: true, deletedByRole: msg.payload?.deletedByRole } 
@@ -263,7 +232,7 @@ export default function ClassroomPage() {
       whiteboardRef.current?.clearCanvas()
     })
 
-    const unsubWbSnapshot = socket.on('WHITEBOARD_SNAPSHOT', (msg) => {
+    const unsubWbSnapshot = socket.on(WS_EVENTS.WHITEBOARD_SNAPSHOT, (msg) => {
       whiteboardRef.current?.applySnapshot(msg.payload?.events)
     })
 
@@ -287,7 +256,7 @@ export default function ClassroomPage() {
       }).catch(() => {})
     })
 
-    const unsubRoomDeleted = socket.on('ROOM_DELETED', () => {
+    const unsubRoomDeleted = socket.on(WS_EVENTS.ROOM_DELETED, () => {
       toastRef.current.error('The admin has deleted this room.')
       sessionStorage.removeItem(SESSION_KEY)
       navigate('/')
@@ -485,11 +454,11 @@ export default function ClassroomPage() {
 
   const handleVerticalPointerDown = useCallback((e) => {
     e.preventDefault()
-    const isVerticalDragging = { current: true }
+    let verticalDragging = true
     document.body.style.cursor = 'row-resize'
-    
+
     const handlePointerMove = (moveEvent) => {
-      if (!isVerticalDragging.current || !mainRef.current) return
+      if (!verticalDragging || !mainRef.current) return
       const rect = mainRef.current.getBoundingClientRect()
       const clientY = moveEvent.touches ? moveEvent.touches[0].clientY : moveEvent.clientY
       const topPct = ((clientY - rect.top) / rect.height) * 100
@@ -498,9 +467,9 @@ export default function ClassroomPage() {
         setBottomPanelHeight(newBottomHeight)
       }
     }
-    
+
     const handlePointerUp = () => {
-      isVerticalDragging.current = false
+      verticalDragging = false
       document.body.style.cursor = 'default'
       window.removeEventListener('mousemove', handlePointerMove)
       window.removeEventListener('mouseup', handlePointerUp)
@@ -653,7 +622,6 @@ export default function ClassroomPage() {
             onCreate={handleCreateFile}
             onDelete={handleDeleteFile}
             creating={creatingFile}
-            roomCode={roomCode}
             permissions={myPermissions}
           />
         </aside>
@@ -737,7 +705,7 @@ export default function ClassroomPage() {
                         : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 hover:bg-slate-200/50 dark:hover:bg-slate-700/50'
                     }`}
                   >
-                    {tab === 'Console' ? 'Console' : tab}
+                    {tab}
                     {tab === 'Chat' && hasUnreadChat && (
                       <span className="absolute top-1.5 right-[15%] h-2 w-2 rounded-full bg-rose-500 shadow-sm animate-pulse" />
                     )}
@@ -750,7 +718,7 @@ export default function ClassroomPage() {
                 <ChatPanel 
                   messages={messages} 
                   onSend={handleSendChat} 
-                  onDeleteMessage={(id) => socketRef.current?.send('CHAT_DELETE', { id })}
+                  onDeleteMessage={(id) => socketRef.current?.send(WS_EVENTS.CHAT_DELETE, { id })}
                   currentUser={session?.displayName}
                   participants={participants} 
                 />

@@ -4,29 +4,28 @@ import com.edusmart.dto.CreateRoomRequest;
 import com.edusmart.dto.JoinRoomRequest;
 import com.edusmart.dto.ParticipantResponse;
 import com.edusmart.dto.RoomResponse;
-import com.edusmart.entity.Room;
-import com.edusmart.entity.RoomFile;
-import com.edusmart.entity.RoomMember;
-import com.edusmart.exception.RoomInactiveException;
+import com.edusmart.dto.UpdatePermissionsRequest;
 import com.edusmart.exception.RoomNotFoundException;
+import com.edusmart.model.Room;
+import com.edusmart.model.RoomMember;
+import com.edusmart.repository.ChatMessageRepository;
 import com.edusmart.repository.RoomFileRepository;
 import com.edusmart.repository.RoomMemberRepository;
 import com.edusmart.repository.RoomRepository;
-import com.edusmart.repository.ChatMessageRepository;
 import com.edusmart.util.RoomCodeGenerator;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
- * Handles classroom creation, joining and lifecycle (active/inactive).
- * Deliberately has no authentication: an admin is simply "whoever created the room",
- * a user is simply "whoever joined with the room code" - identified only by display name.
+ * Handles classroom creation, joining, permissions, and stale-room cleanup.
  */
 @Service
 public class RoomService {
@@ -40,10 +39,10 @@ public class RoomService {
     private final PresenceService presenceService;
 
     public RoomService(RoomRepository roomRepository,
-                        RoomMemberRepository roomMemberRepository,
-                        RoomFileRepository roomFileRepository,
-                        ChatMessageRepository chatMessageRepository,
-                        PresenceService presenceService) {
+                       RoomMemberRepository roomMemberRepository,
+                       RoomFileRepository roomFileRepository,
+                       ChatMessageRepository chatMessageRepository,
+                       PresenceService presenceService) {
         this.roomRepository = roomRepository;
         this.roomMemberRepository = roomMemberRepository;
         this.roomFileRepository = roomFileRepository;
@@ -51,7 +50,6 @@ public class RoomService {
         this.presenceService = presenceService;
     }
 
-    @Transactional
     public RoomResponse createRoom(CreateRoomRequest request) {
         String roomCode = generateUniqueRoomCode();
 
@@ -63,7 +61,6 @@ public class RoomService {
                 .build();
         room = roomRepository.save(room);
 
-        // Track the admin as the first member.
         roomMemberRepository.save(RoomMember.builder()
                 .room(room)
                 .displayName(room.getAdminName())
@@ -74,108 +71,85 @@ public class RoomService {
                 .canDeleteFile(true)
                 .build());
 
-
         return toResponse(room);
     }
 
-    @Transactional
     public RoomResponse joinRoom(JoinRoomRequest request) {
-        Room room = getActiveRoomOrThrow(request.getRoomCode());
+        Room room = findEntityByCode(request.getRoomCode());
+        String displayName = request.getDisplayName().trim();
 
-        roomMemberRepository.save(RoomMember.builder()
-                .room(room)
-                .displayName(request.getDisplayName().trim())
-                .role(RoomMember.MemberRole.USER)
-                .build());
+        if (roomMemberRepository.findByRoomAndDisplayName(room, displayName).isEmpty()) {
+            roomMemberRepository.save(RoomMember.builder()
+                    .room(room)
+                    .displayName(displayName)
+                    .role(RoomMember.MemberRole.USER)
+                    .build());
+        }
 
         return toResponse(room);
     }
 
-    @Transactional(readOnly = true)
     public RoomResponse getRoomByCode(String roomCode) {
-        return toResponse(getActiveRoomOrThrow(roomCode));
+        return toResponse(findEntityByCode(roomCode));
     }
 
-    @Transactional(readOnly = true)
     public Room findEntityByCode(String roomCode) {
         return roomRepository.findByRoomCode(normalize(roomCode))
-                .orElseThrow(() -> new RoomNotFoundException("Room not found: " + roomCode));
+                .orElseThrow(() -> new RoomNotFoundException("No classroom found for room code: " + roomCode));
     }
 
-    public java.util.Optional<Room> findEntityByCodeOptional(String roomCode) {
+    public Optional<Room> findEntityByCodeOptional(String roomCode) {
         return roomRepository.findByRoomCode(normalize(roomCode));
     }
 
-    @Transactional(readOnly = true)
     public List<ParticipantResponse> getParticipants(String roomCode) {
-        Room room = getActiveRoomOrThrow(roomCode);
-        
-        // Get all members who ever joined the room
+        Room room = findEntityByCode(roomCode);
         List<RoomMember> members = roomMemberRepository.findByRoomOrderByJoinedAtAsc(room);
-        
-        // Get currently online sessions
-        java.util.Set<String> onlineNames = presenceService.getParticipantValues(normalize(roomCode))
-                .stream()
+
+        Set<String> onlineNames = presenceService.getParticipantValues(normalize(roomCode)).stream()
                 .map(PresenceService.Participant::displayName)
-                .collect(java.util.stream.Collectors.toSet());
-                
-        return members.stream().map(member -> ParticipantResponse.builder()
-                .displayName(member.getDisplayName())
-                .role(member.getRole().name())
-                .online(onlineNames.contains(member.getDisplayName()))
-                .canDraw(member.isCanDraw())
-                .canCreateFile(member.isCanCreateFile())
-                .canEditFile(member.isCanEditFile())
-                .canDeleteFile(member.isCanDeleteFile())
-                .build()).collect(java.util.stream.Collectors.toList());
+                .collect(Collectors.toSet());
+
+        return members.stream()
+                .map(member -> ParticipantResponse.builder()
+                        .displayName(member.getDisplayName())
+                        .role(member.getRole().name())
+                        .online(onlineNames.contains(member.getDisplayName()))
+                        .canDraw(member.isCanDraw())
+                        .canCreateFile(member.isCanCreateFile())
+                        .canEditFile(member.isCanEditFile())
+                        .canDeleteFile(member.isCanDeleteFile())
+                        .build())
+                .toList();
     }
 
-    @Transactional
-    public void updatePermissions(String roomCode, String displayName, com.edusmart.dto.UpdatePermissionsRequest request) {
-        Room room = getActiveRoomOrThrow(roomCode);
+    public void updatePermissions(String roomCode, String displayName, UpdatePermissionsRequest request) {
+        Room room = findEntityByCode(roomCode);
         RoomMember member = roomMemberRepository.findByRoomAndDisplayName(room, displayName)
-                .orElseThrow(() -> new IllegalArgumentException("Member not found"));
-                
-        if (request.isCanDraw() != null) member.setCanDraw(request.isCanDraw());
-        if (request.isCanCreateFile() != null) member.setCanCreateFile(request.isCanCreateFile());
-        if (request.isCanEditFile() != null) member.setCanEditFile(request.isCanEditFile());
-        if (request.isCanDeleteFile() != null) member.setCanDeleteFile(request.isCanDeleteFile());
-        
+                .orElseThrow(() -> new IllegalArgumentException("Member not found: " + displayName));
+
+        applyPermissions(member, request);
         roomMemberRepository.save(member);
     }
 
-    @Transactional
-    public void updateGlobalPermissions(String roomCode, com.edusmart.dto.UpdatePermissionsRequest request) {
-        Room room = getActiveRoomOrThrow(roomCode);
+    public void updateGlobalPermissions(String roomCode, UpdatePermissionsRequest request) {
+        Room room = findEntityByCode(roomCode);
         List<RoomMember> users = roomMemberRepository.findByRoomAndRole(room, RoomMember.MemberRole.USER);
-        
+
         for (RoomMember user : users) {
-            if (request.isCanDraw() != null) user.setCanDraw(request.isCanDraw());
-            if (request.isCanCreateFile() != null) user.setCanCreateFile(request.isCanCreateFile());
-            if (request.isCanEditFile() != null) user.setCanEditFile(request.isCanEditFile());
-            if (request.isCanDeleteFile() != null) user.setCanDeleteFile(request.isCanDeleteFile());
+            applyPermissions(user, request);
         }
-        
         roomMemberRepository.saveAll(users);
     }
 
-    @Transactional
-    public void closeRoom(String roomCode) {
-        Room room = getActiveRoomOrThrow(roomCode);
-        room.setActive(false);
-        roomRepository.save(room);
-    }
-
-    @Transactional
     public void markRoomAsEmpty(String roomCode) {
         roomRepository.findByRoomCode(normalize(roomCode)).ifPresent(room -> {
             room.setLastEmptyAt(LocalDateTime.now());
             roomRepository.save(room);
-            log.info("Room {} marked as empty. Will be deleted if inactive for 1 hour.", roomCode);
+            log.info("Room {} marked as empty. Will be deleted if inactive for 30 minutes.", roomCode);
         });
     }
 
-    @Transactional
     public void markRoomAsActive(String roomCode) {
         roomRepository.findByRoomCode(normalize(roomCode)).ifPresent(room -> {
             if (room.getLastEmptyAt() != null) {
@@ -186,45 +160,35 @@ public class RoomService {
         });
     }
 
-    @Scheduled(fixedRateString = "600000") // Run every 10 minutes
-    @Transactional
+    @Scheduled(fixedRateString = "600000")
     public void cleanupStaleRooms() {
         LocalDateTime thirtyMinutesAgo = LocalDateTime.now().minusMinutes(30);
         List<Room> staleRooms = roomRepository.findByLastEmptyAtBefore(thirtyMinutesAgo);
-        
-        if (!staleRooms.isEmpty()) {
-            log.info("Found {} stale rooms to delete...", staleRooms.size());
-            for (Room room : staleRooms) {
-                roomFileRepository.deleteByRoom(room);
-                roomMemberRepository.deleteByRoom(room);
-                chatMessageRepository.deleteByRoom(room);
-                roomRepository.delete(room);
-                log.info("Deleted stale room: {}", room.getRoomCode());
-            }
+
+        for (Room room : staleRooms) {
+            removeRoomData(room);
+            log.info("Deleted stale room: {}", room.getRoomCode());
         }
     }
 
-    @Transactional
     public void deleteRoom(String roomCode) {
-        Room room = roomRepository.findByRoomCode(normalize(roomCode))
-                .orElseThrow(() -> new RoomNotFoundException("Room not found: " + roomCode));
-        
+        Room room = findEntityByCode(roomCode);
+        removeRoomData(room);
+        log.info("Admin deleted room: {}", room.getRoomCode());
+    }
+
+    private void removeRoomData(Room room) {
         roomFileRepository.deleteByRoom(room);
         roomMemberRepository.deleteByRoom(room);
         chatMessageRepository.deleteByRoom(room);
         roomRepository.delete(room);
-        log.info("Admin completely deleted room: {}", room.getRoomCode());
     }
 
-    // ---------------------------------------------------------------------
-
-    private Room getActiveRoomOrThrow(String roomCode) {
-        Room room = roomRepository.findByRoomCode(normalize(roomCode))
-                .orElseThrow(() -> new RoomNotFoundException("No classroom found for room code: " + roomCode));
-        if (!room.isActive()) {
-            throw new RoomInactiveException("This classroom has been closed by the admin.");
-        }
-        return room;
+    private void applyPermissions(RoomMember member, UpdatePermissionsRequest request) {
+        if (request.isCanDraw() != null) member.setCanDraw(request.isCanDraw());
+        if (request.isCanCreateFile() != null) member.setCanCreateFile(request.isCanCreateFile());
+        if (request.isCanEditFile() != null) member.setCanEditFile(request.isCanEditFile());
+        if (request.isCanDeleteFile() != null) member.setCanDeleteFile(request.isCanDeleteFile());
     }
 
     private String generateUniqueRoomCode() {

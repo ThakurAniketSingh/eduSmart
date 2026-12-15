@@ -1,10 +1,8 @@
 package com.edusmart.service;
 
 import com.edusmart.dto.CreateRoomRequest;
-import com.edusmart.dto.FileResponse;
 import com.edusmart.dto.JoinRoomRequest;
 import com.edusmart.dto.RoomResponse;
-import com.edusmart.entity.Room;
 import com.edusmart.exception.RoomNotFoundException;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -20,9 +18,6 @@ class RoomServiceTest {
     @Autowired
     private RoomService roomService;
 
-    @Autowired
-    private FileService fileService;
-
     @Test
     void createRoom_generatesRoomCode() {
         CreateRoomRequest request = new CreateRoomRequest();
@@ -34,7 +29,6 @@ class RoomServiceTest {
         assertNotNull(created.getRoomCode());
         assertEquals(6, created.getRoomCode().length());
         assertTrue(created.isActive());
-
         assertEquals("Prof. Smith", created.getAdminName());
     }
 
