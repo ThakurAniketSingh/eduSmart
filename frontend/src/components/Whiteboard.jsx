@@ -20,7 +20,7 @@ import { useTheme } from '../hooks/useTheme.jsx'
 const CANVAS_WIDTH = 960
 const CANVAS_HEIGHT = 600
 const MIN_ZOOM = 0.4
-const MAX_ZOOM = 1.5
+const MAX_ZOOM = 1.0
 const ZOOM_STEP = 0.1
 
 const DRAW_TOOLS = [
