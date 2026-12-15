@@ -17,11 +17,11 @@ import {
 } from 'lucide-react'
 import { useTheme } from '../hooks/useTheme.jsx'
 
-const CANVAS_WIDTH = 2000
-const CANVAS_HEIGHT = 1400
+const CANVAS_WIDTH = 960
+const CANVAS_HEIGHT = 600
 const MIN_ZOOM = 0.4
-const MAX_ZOOM = 2.5
-const ZOOM_STEP = 0.2
+const MAX_ZOOM = 1.5
+const ZOOM_STEP = 0.1
 
 const DRAW_TOOLS = [
   { id: 'pen', label: 'Pen', icon: Pencil },
@@ -213,7 +213,7 @@ const Whiteboard = forwardRef(function Whiteboard({ onDraw, onClear, onUndo, onR
   const [color, setColor] = useState(COLORS[0])
   const [thickness, setThickness] = useState(2)
   const [zoom, setZoom] = useState(1)
-  const [pan, setPan] = useState({ x: 0, y: 0 })
+  const [pan, setPan] = useState({ x: 16, y: 16 })
   const [isPanning, setIsPanning] = useState(false)
   const [historyState, setHistoryState] = useState({ canUndo: false, canRedo: false })
 
@@ -350,7 +350,7 @@ const Whiteboard = forwardRef(function Whiteboard({ onDraw, onClear, onUndo, onR
 
   function handleResetView() {
     setZoom(1)
-    setPan({ x: 0, y: 0 })
+    setPan({ x: 16, y: 16 })
   }
 
   function handleUndo() {
@@ -704,12 +704,12 @@ const Whiteboard = forwardRef(function Whiteboard({ onDraw, onClear, onUndo, onR
         </div>
       </div>
 
-      {/* Viewport for pannable & zoomable whiteboard page */}
+      {/* Viewport for MS Paint-style pannable & zoomable whiteboard sheet */}
       <div
         ref={viewportRef}
         className="relative flex-1 min-h-0 overflow-hidden select-none touch-none"
         style={{
-          backgroundColor: 'var(--surface-secondary)',
+          backgroundColor: theme === 'dark' ? '#0F172A' : '#E2E8F0',
           cursor: getCursorStyle(effectiveTool, isPanning),
         }}
         onPointerDown={handleViewportPointerDown}
@@ -718,11 +718,12 @@ const Whiteboard = forwardRef(function Whiteboard({ onDraw, onClear, onUndo, onR
         onPointerLeave={handleViewportPointerUp}
       >
         <div
-          className="absolute top-0 left-0 shadow-lg ring-1 ring-black/10"
+          className="absolute top-0 left-0 shadow-md"
           style={{
             width: CANVAS_WIDTH,
             height: CANVAS_HEIGHT,
             backgroundColor: '#FFFFFF',
+            border: '1px solid #94A3B8',
             transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
             transformOrigin: '0 0',
           }}
@@ -732,6 +733,19 @@ const Whiteboard = forwardRef(function Whiteboard({ onDraw, onClear, onUndo, onR
             className="block h-full w-full touch-none"
           />
         </div>
+      </div>
+
+      {/* MS Paint-style compact status bar */}
+      <div
+        className="flex items-center justify-between px-3 py-1 text-[11px] font-mono shrink-0"
+        style={{
+          borderTop: '1px solid var(--border-color)',
+          backgroundColor: 'var(--header-bg)',
+          color: 'var(--text-muted)',
+        }}
+      >
+        <span>{CANVAS_WIDTH} × {CANVAS_HEIGHT} px</span>
+        <span>Zoom: {Math.round(zoom * 100)}%</span>
       </div>
     </div>
   )
