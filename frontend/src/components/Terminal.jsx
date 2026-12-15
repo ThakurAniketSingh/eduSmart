@@ -51,6 +51,29 @@ const Terminal = forwardRef(({ onInput }, ref) => {
     xtermRef.current = term
     fitAddonRef.current = fitAddon
 
+    term.attachCustomKeyEventHandler((event) => {
+      if (event.type !== 'keydown') return true
+
+      const isModifier = event.ctrlKey || event.metaKey
+      if (isModifier && event.key.toLowerCase() === 'v') {
+        if (event.shiftKey && navigator.clipboard?.readText) {
+          navigator.clipboard.readText().then((text) => {
+            if (text) term.paste(text)
+          }).catch(() => {})
+        }
+        // Returning false prevents xterm from sending ^V and lets the browser paste into xterm's textarea
+        return false
+      }
+
+      if (isModifier && event.key.toLowerCase() === 'c' && term.hasSelection()) {
+        navigator.clipboard?.writeText(term.getSelection()).catch(() => {})
+        term.clearSelection()
+        return false
+      }
+
+      return true
+    })
+
     const disposable = term.onData((data) => {
       if (onInputRef.current) onInputRef.current(data)
     })

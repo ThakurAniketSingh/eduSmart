@@ -132,6 +132,21 @@ export default function ChatPanel({ messages, onSend, onDeleteMessage, currentUs
     e.target.value = ''
   }
 
+  function handleInputPaste(e) {
+    const items = e.clipboardData?.items
+    if (!items) return
+    for (const item of items) {
+      if (item.type.startsWith('image/')) {
+        const file = item.getAsFile()
+        if (file) {
+          e.preventDefault()
+          setSelectedMedia({ file, url: URL.createObjectURL(file), type: 'image', caption: '' })
+        }
+        return
+      }
+    }
+  }
+
   async function handleSendMedia() {
     if (!selectedMedia) return
     setIsCompressing(true) // Reusing state for upload indicator
@@ -464,6 +479,7 @@ export default function ChatPanel({ messages, onSend, onDeleteMessage, currentUs
             type="text"
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
+            onPaste={handleInputPaste}
             placeholder="Message..."
             className="w-full min-w-0 rounded-full px-3 sm:px-4 py-2 text-sm outline-none transition-all shadow-sm"
             style={{
