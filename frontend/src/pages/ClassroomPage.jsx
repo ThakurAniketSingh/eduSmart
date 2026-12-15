@@ -260,7 +260,20 @@ export default function ClassroomPage() {
     // When another client creates/deletes a file, re-fetch the file list
     const unsubFileSync = socket.on(WS_EVENTS.FILE_SYNC, () => {
       fileApi.list(roomCode).then((fileList) => {
-        setFiles(fileList)
+        setFiles((prev) => {
+          if (fileList.length < prev.length) {
+            terminalRef.current?.clear()
+          }
+          return fileList
+        })
+        setActiveFileId((currentId) => {
+          if (currentId && !fileList.some((f) => String(f.id) === String(currentId))) {
+            terminalRef.current?.clear()
+            setIsRunning(false)
+            return fileList[0]?.id ? String(fileList[0].id) : null
+          }
+          return currentId
+        })
       }).catch(() => {})
     })
 
@@ -360,6 +373,11 @@ export default function ClassroomPage() {
   async function handleDeleteFile(fileId) {
     try {
       await fileApi.remove(fileId)
+      if (isRunning) {
+        socketRef.current?.send(WS_EVENTS.CODE_RUN_STOP, {})
+        setIsRunning(false)
+      }
+      terminalRef.current?.clear()
       setFiles((prev) => {
         const next = prev.filter((f) => String(f.id) !== String(fileId))
         if (String(activeFileId) === String(fileId)) {
@@ -368,7 +386,7 @@ export default function ClassroomPage() {
         return next
       })
       toast.success('File deleted.')
-      
+
       // Notify other clients to refresh their file list
       socketRef.current?.send(WS_EVENTS.FILE_SYNC, {})
     } catch (err) {
@@ -415,10 +433,14 @@ export default function ClassroomPage() {
     setIsRunning(true)
     terminalRef.current?.clear()
     terminalRef.current?.write(`\x1b[38;5;242m$ Running ${activeFile.fileName}...\x1b[0m\r\n`)
-    
+    setTimeout(() => {
+      terminalRef.current?.fit()
+      terminalRef.current?.focus()
+    }, 50)
+
     socketRef.current?.send(WS_EVENTS.CODE_RUN_START, {
       fileName: activeFile.fileName,
-      content: activeFile.content
+      content: activeFile.content,
     })
   }
 
@@ -765,6 +787,7 @@ export default function ClassroomPage() {
                   onTerminalInput={handleTerminalInput}
                   isRunning={isRunning}
                   onStop={handleStopRun}
+                  onClear={() => terminalRef.current?.clear()}
                 />
               </div>
             </div>

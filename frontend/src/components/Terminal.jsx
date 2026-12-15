@@ -4,26 +4,42 @@ import { FitAddon } from 'xterm-addon-fit'
 import { useTheme } from '../hooks/useTheme.jsx'
 import 'xterm/css/xterm.css'
 
-const Terminal = forwardRef(({ onInput }, ref) => {
+const Terminal = forwardRef(({ onInput, isRunning = false }, ref) => {
   const terminalRef = useRef(null)
   const xtermRef = useRef(null)
   const fitAddonRef = useRef(null)
+  const lineBufferRef = useRef('')
   const { theme } = useTheme()
-  
+
   const onInputRef = useRef(onInput)
   useEffect(() => {
     onInputRef.current = onInput
   }, [onInput])
+
+  const isRunningRef = useRef(isRunning)
+  useEffect(() => {
+    isRunningRef.current = isRunning
+    if (!isRunning) {
+      lineBufferRef.current = ''
+    }
+  }, [isRunning])
 
   useImperativeHandle(ref, () => ({
     write: (data) => {
       xtermRef.current?.write(data)
     },
     clear: () => {
-      xtermRef.current?.clear()
+      lineBufferRef.current = ''
+      if (xtermRef.current) {
+        xtermRef.current.write('\x1b[2J\x1b[H')
+        xtermRef.current.clear()
+      }
     },
     fit: () => {
       fitAddonRef.current?.fit()
+    },
+    focus: () => {
+      xtermRef.current?.focus()
     },
   }))
 
@@ -33,10 +49,10 @@ const Terminal = forwardRef(({ onInput }, ref) => {
     const term = new XTerm({
       cursorBlink: true,
       theme: {
-        background: '#0F172A', // Initial dark, will update immediately
+        background: '#0F172A',
         foreground: '#F8FAFC',
         cursor: '#8B5CF6',
-        selectionBackground: 'rgba(255, 255, 255, 0.1)'
+        selectionBackground: 'rgba(255, 255, 255, 0.1)',
       },
       fontFamily: "'JetBrains Mono', monospace",
       fontSize: 14,
@@ -61,7 +77,6 @@ const Terminal = forwardRef(({ onInput }, ref) => {
             if (text) term.paste(text)
           }).catch(() => {})
         }
-        // Returning false prevents xterm from sending ^V and lets the browser paste into xterm's textarea
         return false
       }
 
@@ -74,8 +89,36 @@ const Terminal = forwardRef(({ onInput }, ref) => {
       return true
     })
 
+    // Docker runs with -i (piped stdin, no PTY), so we echo typed input locally,
+    // handle backspace editing, and submit each completed line with \n on Enter.
     const disposable = term.onData((data) => {
-      if (onInputRef.current) onInputRef.current(data)
+      if (!isRunningRef.current) return
+
+      let i = 0
+      while (i < data.length) {
+        const ch = data[i]
+        if (ch === '\r' || ch === '\n') {
+          if (ch === '\r' && data[i + 1] === '\n') {
+            i++
+          }
+          term.write('\r\n')
+          const line = lineBufferRef.current + '\n'
+          lineBufferRef.current = ''
+          onInputRef.current?.(line)
+        } else if (ch === '\x7f' || ch === '\b') {
+          if (lineBufferRef.current.length > 0) {
+            lineBufferRef.current = lineBufferRef.current.slice(0, -1)
+            term.write('\b \b')
+          }
+        } else if (ch === '\x03') {
+          lineBufferRef.current = ''
+          term.write('^C\r\n')
+        } else if (ch >= ' ' || ch === '\t') {
+          lineBufferRef.current += ch
+          term.write(ch)
+        }
+        i++
+      }
     })
 
     const handleResize = () => {
@@ -88,13 +131,12 @@ const Terminal = forwardRef(({ onInput }, ref) => {
       window.removeEventListener('resize', handleResize)
       term.dispose()
     }
-  }, []) // Mount only once
+  }, [])
 
-  // Update theme dynamically with distinct colors
   useEffect(() => {
     if (!xtermRef.current) return
     xtermRef.current.options.theme = {
-      background: theme === 'dark' ? '#000000' : '#E2E8F0', // Distinct pure black in dark mode, soft gray in light mode
+      background: theme === 'dark' ? '#000000' : '#E2E8F0',
       foreground: theme === 'dark' ? '#F1F5F9' : '#0F172A',
       cursor: '#8B5CF6',
       selectionBackground: theme === 'dark' ? 'rgba(255, 255, 255, 0.1)' : 'rgba(0, 0, 0, 0.1)',
@@ -102,7 +144,11 @@ const Terminal = forwardRef(({ onInput }, ref) => {
   }, [theme])
 
   return (
-    <div className="h-full w-full overflow-hidden relative" style={{ backgroundColor: theme === 'dark' ? '#000000' : '#E2E8F0' }}>
+    <div
+      onClick={() => xtermRef.current?.focus()}
+      className="h-full w-full overflow-hidden relative cursor-text"
+      style={{ backgroundColor: theme === 'dark' ? '#000000' : '#E2E8F0' }}
+    >
       <style>{`
         .xterm-viewport::-webkit-scrollbar {
           width: 10px;
