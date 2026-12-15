@@ -232,6 +232,14 @@ export default function ClassroomPage() {
       whiteboardRef.current?.clearCanvas()
     })
 
+    const unsubWbUndo = socket.on(WS_EVENTS.WHITEBOARD_UNDO, (msg) => {
+      whiteboardRef.current?.applyRemoteUndo(msg.payload?.strokeId)
+    })
+
+    const unsubWbRedo = socket.on(WS_EVENTS.WHITEBOARD_REDO, (msg) => {
+      whiteboardRef.current?.applyRemoteRedo(msg.payload)
+    })
+
     const unsubWbSnapshot = socket.on(WS_EVENTS.WHITEBOARD_SNAPSHOT, (msg) => {
       whiteboardRef.current?.applySnapshot(msg.payload?.events)
     })
@@ -262,6 +270,13 @@ export default function ClassroomPage() {
       navigate('/')
     })
 
+    const unsubKicked = socket.on(WS_EVENTS.KICKED, (msg) => {
+      socket.close()
+      sessionStorage.removeItem(SESSION_KEY)
+      toastRef.current.error(msg.payload?.reason || 'You have been removed from the classroom by the admin.')
+      navigate('/')
+    })
+
     return () => {
       unsubStatus()
       unsubPresence()
@@ -272,11 +287,14 @@ export default function ClassroomPage() {
       unsubCode()
       unsubDraw()
       unsubClear()
+      unsubWbUndo()
+      unsubWbRedo()
       unsubWbSnapshot()
       unsubCodeOutput()
       unsubCodeEnd()
       unsubFileSync()
       unsubRoomDeleted()
+      unsubKicked()
       socket.close()
     }
   }, [session, roomCode, navigate])
@@ -496,6 +514,14 @@ export default function ClassroomPage() {
 
   const handleWhiteboardClear = useCallback(() => {
     socketRef.current?.send(WS_EVENTS.WHITEBOARD_CLEAR, {})
+  }, [])
+
+  const handleWhiteboardUndo = useCallback((strokeId) => {
+    socketRef.current?.send(WS_EVENTS.WHITEBOARD_UNDO, { strokeId })
+  }, [])
+
+  const handleWhiteboardRedo = useCallback((payload) => {
+    socketRef.current?.send(WS_EVENTS.WHITEBOARD_REDO, payload)
   }, [])
 
   function handleSendChat(text) {
@@ -728,6 +754,8 @@ export default function ClassroomPage() {
                   ref={whiteboardRef}
                   onDraw={handleWhiteboardDraw}
                   onClear={handleWhiteboardClear}
+                  onUndo={handleWhiteboardUndo}
+                  onRedo={handleWhiteboardRedo}
                   readOnly={!myPermissions.canDraw}
                 />
               </div>

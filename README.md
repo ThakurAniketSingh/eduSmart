@@ -12,9 +12,9 @@ eduSmart lets an instructor create a temporary classroom and share a 6-character
 - **Live Presence** — Real-time participant list over WebSocket.
 - **Collaborative Code Workspace** — Multi-file editor powered by Monaco Editor supporting `.java`, `.py`, `.js`, `.c`, `.cpp`, `.php`, and `.txt` files with real-time syncing, auto-save, and file download.
 - **Interactive Code Execution** — Run code directly in an interactive `xterm.js` terminal backed by isolated, network-disabled Docker containers (`--network=none`, memory/CPU/PID limits).
-- **Shared Whiteboard** — HTML5 Canvas with pen, eraser, fill bucket, line, rectangle, circle, triangle, custom colors, thickness options, PNG export, and snapshot sync for late joiners.
+- **Shared Whiteboard** — HTML5 Canvas with pen, eraser, fill bucket, line, rectangle, circle, triangle, custom colors, thickness options, undo/redo, zoom in/out, page drag (pan), PNG export, and snapshot sync for late joiners.
 - **Real-Time Chat** — Text messages, emoji picker, image attachments, voice notes, and message deletion.
-- **Admin Permissions & Controls** — Toggle per-user or global permissions (whiteboard drawing, creating/editing/deleting files) and delete rooms.
+- **Admin Permissions & Controls** — Toggle per-user or global permissions (whiteboard drawing, creating/editing/deleting files), kick participants, and delete rooms.
 - **Light & Dark Themes** — Built-in theme switcher across the entire interface.
 - **Zero Database Setup** — Uses clean in-memory storage (`ConcurrentHashMap`) with automatic cleanup 30 minutes after a room becomes empty.
 

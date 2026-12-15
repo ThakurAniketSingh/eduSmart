@@ -85,6 +85,15 @@ public class RoomController {
         return ResponseEntity.ok().build();
     }
 
+    @DeleteMapping("/{roomCode}/participants/{displayName}")
+    public ResponseEntity<Void> kickParticipant(
+            @PathVariable String roomCode,
+            @PathVariable String displayName) {
+        roomService.kickParticipant(roomCode, displayName);
+        roomWebSocketHandler.kickParticipant(roomCode, displayName);
+        return ResponseEntity.noContent().build();
+    }
+
     private Map<String, Object> buildPermissionPayload(UpdatePermissionsRequest request) {
         Map<String, Object> payload = new HashMap<>();
         if (request.isCanDraw() != null) payload.put("canDraw", request.isCanDraw());

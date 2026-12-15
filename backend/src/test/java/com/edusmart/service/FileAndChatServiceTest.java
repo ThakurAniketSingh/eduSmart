@@ -90,6 +90,11 @@ class FileAndChatServiceTest {
         chatService.deleteMessage(msg.getId(), "ADMIN");
         assertTrue(chatService.getHistory(room).get(0).isDeleted());
 
+        // Kick Alice and verify admin cannot be kicked
+        roomService.kickParticipant(code, "Alice");
+        assertEquals(1, roomService.getParticipants(code).size());
+        assertThrows(IllegalArgumentException.class, () -> roomService.kickParticipant(code, "Instructor"));
+
         roomService.deleteRoom(code);
         assertThrows(RoomNotFoundException.class, () -> roomService.getRoomByCode(code));
     }

@@ -23,6 +23,8 @@ export const roomApi = {
   join: (payload) => api.post('/rooms/join', payload).then((r) => r.data),
   get: (roomCode) => api.get(`/rooms/${roomCode}`).then((r) => r.data),
   delete: (roomCode) => api.delete(`/rooms/${roomCode}`).then((r) => r.data),
+  kickParticipant: (roomCode, displayName) =>
+    api.delete(`/rooms/${roomCode}/participants/${encodeURIComponent(displayName)}`).then((r) => r.data),
   messages: (roomCode) => api.get(`/rooms/${roomCode}/messages`).then((r) => r.data),
 }
 

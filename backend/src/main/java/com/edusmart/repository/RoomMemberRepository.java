@@ -66,4 +66,13 @@ public class RoomMemberRepository {
             membersByRoom.remove(room.getRoomCode());
         }
     }
+
+    public void deleteByRoomAndDisplayName(Room room, String displayName) {
+        if (room != null && room.getRoomCode() != null) {
+            List<RoomMember> members = membersByRoom.get(room.getRoomCode());
+            if (members != null) {
+                members.removeIf(m -> m.getDisplayName().equals(displayName));
+            }
+        }
+    }
 }

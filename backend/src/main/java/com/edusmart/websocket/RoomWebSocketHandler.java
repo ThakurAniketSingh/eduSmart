@@ -109,6 +109,10 @@ public class RoomWebSocketHandler extends TextWebSocketHandler {
 
         log.info("WebSocket disconnected: room={} user={}", roomCode, displayName);
 
+        if (Boolean.TRUE.equals(session.getAttributes().get("kicked"))) {
+            return;
+        }
+
         if (presenceService.getParticipants(roomCode).isEmpty()) {
             roomService.markRoomAsEmpty(roomCode);
         } else {
@@ -142,6 +146,14 @@ public class RoomWebSocketHandler extends TextWebSocketHandler {
                 }
                 case "WHITEBOARD_CLEAR" -> {
                     roomWhiteboardHistory.remove(roomCode);
+                    broadcastExceptSender(roomCode, session, incoming, displayName);
+                }
+                case "WHITEBOARD_UNDO" -> {
+                    handleWhiteboardUndo(roomCode, incoming);
+                    broadcastExceptSender(roomCode, session, incoming, displayName);
+                }
+                case "WHITEBOARD_REDO" -> {
+                    handleWhiteboardRedo(roomCode, incoming);
                     broadcastExceptSender(roomCode, session, incoming, displayName);
                 }
                 case "CODE_RUN_START" -> handleCodeRunStart(session, incoming);
@@ -271,6 +283,73 @@ public class RoomWebSocketHandler extends TextWebSocketHandler {
         }
         for (WebSocketSession s : roomSessions.getOrDefault(roomCode, Set.of())) {
             sendSafely(s, json);
+        }
+    }
+
+    public void kickParticipant(String roomCode, String displayName) {
+        String normalized = roomCode.trim().toUpperCase();
+        Set<WebSocketSession> sessions = roomSessions.get(normalized);
+        if (sessions != null) {
+            List<WebSocketSession> targets = sessions.stream()
+                    .filter(s -> displayName.equals(s.getAttributes().get("displayName")))
+                    .toList();
+            for (WebSocketSession s : targets) {
+                s.getAttributes().put("kicked", true);
+                sendSafely(s, writeJson(WsMessage.builder()
+                        .type("KICKED")
+                        .sender("SYSTEM")
+                        .payload(Map.of("reason", "You have been removed from the classroom by the admin."))
+                        .build()));
+                sessions.remove(s);
+                presenceService.removeParticipant(normalized, s);
+                codeExecutionService.stopRun(s.getId());
+                try {
+                    s.close(CloseStatus.NORMAL);
+                } catch (IOException e) {
+                    log.warn("Error closing kicked session: {}", e.getMessage());
+                }
+            }
+            if (sessions.isEmpty()) {
+                roomSessions.remove(normalized);
+            }
+        }
+
+        if (presenceService.getParticipants(normalized).isEmpty()) {
+            roomService.markRoomAsEmpty(normalized);
+        } else {
+            broadcastPresence(normalized, "LEAVE", displayName);
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private void handleWhiteboardUndo(String roomCode, WsMessage incoming) {
+        if (incoming.getPayload() == null) {
+            return;
+        }
+        Object strokeIdObj = incoming.getPayload().get("strokeId");
+        if (!(strokeIdObj instanceof String strokeId)) {
+            return;
+        }
+        List<Map<String, Object>> history = roomWhiteboardHistory.get(roomCode);
+        if (history != null) {
+            history.removeIf(evt -> strokeId.equals(evt.get("strokeId")));
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private void handleWhiteboardRedo(String roomCode, WsMessage incoming) {
+        if (incoming.getPayload() == null) {
+            return;
+        }
+        Object eventsObj = incoming.getPayload().get("events");
+        if (eventsObj instanceof List<?> eventsList) {
+            List<Map<String, Object>> history = roomWhiteboardHistory
+                    .computeIfAbsent(roomCode, k -> new CopyOnWriteArrayList<>());
+            for (Object item : eventsList) {
+                if (item instanceof Map<?, ?> map) {
+                    history.add((Map<String, Object>) map);
+                }
+            }
         }
     }
 

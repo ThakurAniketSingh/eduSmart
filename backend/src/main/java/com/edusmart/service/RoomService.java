@@ -142,6 +142,19 @@ public class RoomService {
         roomMemberRepository.saveAll(users);
     }
 
+    public void kickParticipant(String roomCode, String displayName) {
+        Room room = findEntityByCode(roomCode);
+        RoomMember member = roomMemberRepository.findByRoomAndDisplayName(room, displayName)
+                .orElseThrow(() -> new IllegalArgumentException("Member not found: " + displayName));
+
+        if (member.getRole() == RoomMember.MemberRole.ADMIN) {
+            throw new IllegalArgumentException("Cannot kick the admin.");
+        }
+
+        roomMemberRepository.deleteByRoomAndDisplayName(room, displayName);
+        log.info("Admin kicked participant {} from room {}", displayName, room.getRoomCode());
+    }
+
     public void markRoomAsEmpty(String roomCode) {
         roomRepository.findByRoomCode(normalize(roomCode)).ifPresent(room -> {
             room.setLastEmptyAt(LocalDateTime.now());
