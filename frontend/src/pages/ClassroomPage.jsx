@@ -247,7 +247,7 @@ export default function ClassroomPage() {
     const unsubCodeOutput = socket.on(WS_EVENTS.CODE_RUN_OUTPUT, (msg) => {
       const { text } = msg.payload || {}
       if (text) {
-        terminalRef.current?.write(text.replace(/\n/g, '\r\n'))
+        terminalRef.current?.write(text.replace(/\r?\n/g, '\r\n'))
       }
     })
 

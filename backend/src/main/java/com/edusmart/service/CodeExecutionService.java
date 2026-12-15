@@ -39,24 +39,24 @@ public class CodeExecutionService {
         return switch (ext) {
             case "java" -> new LangConfig(
                     "eclipse-temurin:21-jdk",
-                    "javac -d /tmp \"" + fileName + "\" 2> /tmp/compile_errors.txt; if [ $? -ne 0 ]; then cat /tmp/compile_errors.txt 1>&2; exit 66; fi; java -cp /tmp \"" + baseName + "\""
+                    "javac -d /tmp " + fileName + " 2> /tmp/compile_errors.txt; if [ $? -ne 0 ]; then cat /tmp/compile_errors.txt 1>&2; exit 66; fi; java -cp /tmp " + baseName
             );
-            case "py" -> new LangConfig("python:3.11-slim", "python -u \"" + fileName + "\"");
+            case "py" -> new LangConfig("python:3.11-slim", "python -u " + fileName);
             case "js" -> new LangConfig(
                     "node:20-slim",
-                    "printf 'const rl=require(\"readline\");const o=rl.Interface.prototype.close;rl.Interface.prototype.close=function(){o.call(this);this.input&&this.input.unref&&this.input.unref();};\\n' > /tmp/_rl.cjs && node -r /tmp/_rl.cjs \"" + fileName + "\""
+                    "printf 'const rl=require(\\x27readline\\x27);const o=rl.Interface.prototype.close;rl.Interface.prototype.close=function(){o.call(this);this.input&&this.input.unref&&this.input.unref();};\\n' > /tmp/_rl.cjs && node -r /tmp/_rl.cjs " + fileName
             );
             case "c" -> new LangConfig(
                     "gcc:13",
-                    "gcc \"" + fileName + "\" -lm -o /tmp/out 2> /tmp/compile_errors.txt; if [ $? -ne 0 ]; then cat /tmp/compile_errors.txt 1>&2; exit 66; fi; stdbuf -o0 /tmp/out"
+                    "gcc " + fileName + " -lm -o /tmp/out 2> /tmp/compile_errors.txt; if [ $? -ne 0 ]; then cat /tmp/compile_errors.txt 1>&2; exit 66; fi; stdbuf -o0 /tmp/out"
             );
             case "cpp" -> new LangConfig(
                     "gcc:13",
-                    "g++ \"" + fileName + "\" -o /tmp/out 2> /tmp/compile_errors.txt; if [ $? -ne 0 ]; then cat /tmp/compile_errors.txt 1>&2; exit 66; fi; stdbuf -o0 /tmp/out"
+                    "g++ " + fileName + " -o /tmp/out 2> /tmp/compile_errors.txt; if [ $? -ne 0 ]; then cat /tmp/compile_errors.txt 1>&2; exit 66; fi; stdbuf -o0 /tmp/out"
             );
             case "php" -> new LangConfig(
                     "php:8.2-cli",
-                    "stdbuf -o0 php -d output_buffering=0 -d implicit_flush=1 \"" + fileName + "\""
+                    "script -q -e -c 'stty -echo && php -d output_buffering=0 -d implicit_flush=1 " + fileName + "' /dev/null"
             );
             default -> new LangConfig("eclipse-temurin:21-jdk", "echo 'Unsupported language'");
         };
